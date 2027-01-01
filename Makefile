@@ -86,3 +86,14 @@ vcpkg:
 	git -C build/vcpkg fetch --filter=blob:none origin $(VCPKG_COMMIT)
 	git -C build/vcpkg checkout -q $(VCPKG_COMMIT)
 	test -x build/vcpkg/vcpkg || build/vcpkg/bootstrap-vcpkg.sh -disableMetrics
+
+# Opt-in logical VCS development contract. No default CI/runtime registration.
+.PHONY: test_vcs_contract_spec test_vcs_contract_headers test_vcs_contract
+test_vcs_contract_spec:
+	cd test/vcs_contract && python3 -m unittest test_contract_spec.ContractSpec -v
+
+test_vcs_contract_headers:
+	$(CXX) -std=c++17 -fsyntax-only -Isrc/include -Iduckdb/src/include test/vcs_contract/contract/check_local.cpp test/vcs_contract/contract/check_merge.cpp test/vcs_contract/contract/check_remote.cpp test/vcs_contract/contract/check_remote_fault.cpp
+
+test_vcs_contract:
+	python3 -m unittest discover -s test/vcs_contract -v
