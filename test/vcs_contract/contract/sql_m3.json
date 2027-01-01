@@ -1,0 +1,398 @@
+{
+  "contract_version": 1,
+  "milestone": "M3",
+  "depends_on": [
+    "Differential"
+  ],
+  "header": "src/include/differential_vcs/repository_contract.hpp",
+  "service": "VersionedRepository",
+  "functions": [
+    {
+      "name": "differential_vcs_init",
+      "method": "Init",
+      "kind": "command",
+      "arguments": [
+        {
+          "name": "path",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ],
+      "result": [
+        {
+          "name": "commit_id",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ],
+      "effect": "repository",
+      "visibility": "experimental"
+    },
+    {
+      "name": "differential_vcs_open",
+      "method": "Open",
+      "kind": "command",
+      "arguments": [
+        {
+          "name": "path",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ],
+      "result": [
+        {
+          "name": "commit_id",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ],
+      "effect": "repository",
+      "visibility": "experimental"
+    },
+    {
+      "name": "differential_vcs_attach",
+      "method": "Attach",
+      "kind": "command",
+      "arguments": [
+        {
+          "name": "revision",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "alias",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ],
+      "result": [
+        {
+          "name": "commit_id",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ],
+      "effect": "session",
+      "visibility": "experimental"
+    },
+    {
+      "name": "differential_vcs_add",
+      "method": "Add",
+      "kind": "command",
+      "arguments": [
+        {
+          "name": "table",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ],
+      "result": [
+        {
+          "name": "success",
+          "type": "BOOLEAN",
+          "nullable": false
+        }
+      ],
+      "effect": "workspace",
+      "visibility": "experimental"
+    },
+    {
+      "name": "differential_vcs_commit",
+      "method": "CommitStaged",
+      "kind": "command",
+      "arguments": [
+        {
+          "name": "message",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ],
+      "result": [
+        {
+          "name": "commit_id",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ],
+      "effect": "publication",
+      "visibility": "experimental"
+    },
+    {
+      "name": "differential_vcs_branch",
+      "method": "CreateBranch",
+      "kind": "command",
+      "arguments": [
+        {
+          "name": "name",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ],
+      "result": [
+        {
+          "name": "success",
+          "type": "BOOLEAN",
+          "nullable": false
+        }
+      ],
+      "effect": "refs",
+      "visibility": "experimental"
+    },
+    {
+      "name": "differential_vcs_branch_delete",
+      "method": "DeleteBranch",
+      "kind": "command",
+      "arguments": [
+        {
+          "name": "name",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ],
+      "result": [
+        {
+          "name": "success",
+          "type": "BOOLEAN",
+          "nullable": false
+        }
+      ],
+      "effect": "refs",
+      "visibility": "experimental"
+    },
+    {
+      "name": "differential_vcs_checkout",
+      "method": "Checkout",
+      "kind": "command",
+      "arguments": [
+        {
+          "name": "branch",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ],
+      "result": [
+        {
+          "name": "commit_id",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ],
+      "effect": "workspace",
+      "visibility": "experimental"
+    },
+    {
+      "name": "differential_vcs_reset",
+      "method": "Reset",
+      "kind": "command",
+      "arguments": [
+        {
+          "name": "revision",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ],
+      "result": [
+        {
+          "name": "commit_id",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ],
+      "effect": "publication",
+      "visibility": "experimental"
+    },
+    {
+      "name": "differential_vcs_head",
+      "method": "Head",
+      "kind": "query",
+      "arguments": [],
+      "result": [
+        {
+          "name": "commit_id",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ],
+      "effect": "read",
+      "visibility": "experimental"
+    },
+    {
+      "name": "differential_vcs_status",
+      "method": "Status",
+      "kind": "query",
+      "arguments": [],
+      "result": [
+        {
+          "name": "branch",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "dirty",
+          "type": "BOOLEAN",
+          "nullable": false
+        }
+      ],
+      "effect": "read",
+      "visibility": "experimental"
+    },
+    {
+      "name": "differential_vcs_branches",
+      "method": "Branches",
+      "kind": "query",
+      "arguments": [],
+      "result": [
+        {
+          "name": "name",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ],
+      "effect": "read",
+      "visibility": "experimental"
+    },
+    {
+      "name": "differential_vcs_log",
+      "method": "Log",
+      "kind": "query",
+      "arguments": [],
+      "result": [
+        {
+          "name": "commit_id",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "message",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ],
+      "effect": "read",
+      "visibility": "experimental"
+    },
+    {
+      "name": "differential_vcs_parents",
+      "method": "Parents",
+      "kind": "query",
+      "arguments": [
+        {
+          "name": "commit",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ],
+      "result": [
+        {
+          "name": "parent_index",
+          "type": "UBIGINT",
+          "nullable": false
+        },
+        {
+          "name": "parent_id",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ],
+      "effect": "read",
+      "visibility": "experimental"
+    },
+    {
+      "name": "differential_vcs_diff",
+      "method": "Diff",
+      "kind": "query",
+      "arguments": [
+        {
+          "name": "from",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "to",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "table",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ],
+      "result": [
+        {
+          "name": "change_type",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "old_row",
+          "type": "JSON",
+          "nullable": true
+        },
+        {
+          "name": "new_row",
+          "type": "JSON",
+          "nullable": true
+        },
+        {
+          "name": "old_sql_nulls",
+          "type": "VARCHAR[]",
+          "nullable": true
+        },
+        {
+          "name": "new_sql_nulls",
+          "type": "VARCHAR[]",
+          "nullable": true
+        }
+      ],
+      "effect": "read",
+      "visibility": "experimental"
+    },
+    {
+      "name": "differential_vcs_schema_diff",
+      "method": "SchemaDiff",
+      "kind": "query",
+      "arguments": [
+        {
+          "name": "from",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "to",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ],
+      "result": [
+        {
+          "name": "change_type",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "object_type",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "object_id",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "old_name",
+          "type": "VARCHAR",
+          "nullable": true
+        },
+        {
+          "name": "new_name",
+          "type": "VARCHAR",
+          "nullable": true
+        }
+      ],
+      "effect": "read",
+      "visibility": "experimental"
+    }
+  ]
+}

@@ -1,0 +1,211 @@
+{
+  "contract_version": 1,
+  "milestone": "M4",
+  "depends_on": [
+    "M3"
+  ],
+  "header": "src/include/differential_vcs/merge_contract.hpp",
+  "service": "MergeService",
+  "functions": [
+    {
+      "name": "differential_vcs_merge",
+      "method": "Merge",
+      "kind": "command",
+      "arguments": [
+        {
+          "name": "branch",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ],
+      "result": [
+        {
+          "name": "state",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "commit_id",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ],
+      "effect": "merge",
+      "visibility": "experimental"
+    },
+    {
+      "name": "differential_vcs_merge_bases",
+      "method": "MergeBases",
+      "kind": "query",
+      "arguments": [
+        {
+          "name": "left",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "right",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ],
+      "result": [
+        {
+          "name": "commit_id",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ],
+      "effect": "read",
+      "visibility": "experimental"
+    },
+    {
+      "name": "differential_vcs_conflicts",
+      "method": "Conflicts",
+      "kind": "query",
+      "arguments": [],
+      "result": [
+        {
+          "name": "table_name",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "table_id",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "kind",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "key",
+          "type": "JSON",
+          "nullable": true
+        },
+        {
+          "name": "base_row",
+          "type": "JSON",
+          "nullable": true
+        },
+        {
+          "name": "our_row",
+          "type": "JSON",
+          "nullable": true
+        },
+        {
+          "name": "their_row",
+          "type": "JSON",
+          "nullable": true
+        },
+        {
+          "name": "base_sql_nulls",
+          "type": "VARCHAR[]",
+          "nullable": true
+        },
+        {
+          "name": "our_sql_nulls",
+          "type": "VARCHAR[]",
+          "nullable": true
+        },
+        {
+          "name": "their_sql_nulls",
+          "type": "VARCHAR[]",
+          "nullable": true
+        }
+      ],
+      "effect": "read",
+      "visibility": "experimental"
+    },
+    {
+      "name": "differential_vcs_resolve",
+      "method": "Resolve",
+      "kind": "command",
+      "arguments": [
+        {
+          "name": "table",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "key",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "side",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ],
+      "result": [
+        {
+          "name": "success",
+          "type": "BOOLEAN",
+          "nullable": false
+        }
+      ],
+      "effect": "merge",
+      "visibility": "experimental"
+    },
+    {
+      "name": "differential_vcs_merge_abort",
+      "method": "Abort",
+      "kind": "command",
+      "arguments": [],
+      "result": [
+        {
+          "name": "success",
+          "type": "BOOLEAN",
+          "nullable": false
+        }
+      ],
+      "effect": "merge",
+      "visibility": "experimental"
+    },
+    {
+      "name": "differential_vcs_cherry_pick",
+      "method": "CherryPick",
+      "kind": "command",
+      "arguments": [
+        {
+          "name": "commit",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ],
+      "result": [
+        {
+          "name": "commit_id",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ],
+      "effect": "publication",
+      "visibility": "experimental"
+    },
+    {
+      "name": "differential_vcs_revert",
+      "method": "Revert",
+      "kind": "command",
+      "arguments": [
+        {
+          "name": "commit",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ],
+      "result": [
+        {
+          "name": "commit_id",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ],
+      "effect": "publication",
+      "visibility": "experimental"
+    }
+  ]
+}

@@ -1,0 +1,361 @@
+{
+  "contract_version": 1,
+  "milestone": "M5",
+  "depends_on": [
+    "M3"
+  ],
+  "header": "src/include/differential_vcs/remote_contract.hpp",
+  "service": "RemoteService",
+  "functions": [
+    {
+      "name": "differential_vcs_clone",
+      "method": "Clone",
+      "kind": "command",
+      "arguments": [
+        {
+          "name": "source",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "destination",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ],
+      "result": [
+        {
+          "name": "commit_id",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ],
+      "effect": "repository",
+      "visibility": "experimental"
+    },
+    {
+      "name": "differential_vcs_remote_add",
+      "method": "AddRemote",
+      "kind": "command",
+      "arguments": [
+        {
+          "name": "name",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "endpoint",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ],
+      "result": [
+        {
+          "name": "success",
+          "type": "BOOLEAN",
+          "nullable": false
+        }
+      ],
+      "effect": "configuration",
+      "visibility": "experimental"
+    },
+    {
+      "name": "differential_vcs_remote_auth",
+      "method": "ConfigureAuth",
+      "kind": "command",
+      "arguments": [
+        {
+          "name": "name",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "ca_file",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "token_file",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ],
+      "result": [
+        {
+          "name": "success",
+          "type": "BOOLEAN",
+          "nullable": false
+        }
+      ],
+      "effect": "configuration",
+      "visibility": "experimental"
+    },
+    {
+      "name": "differential_vcs_fetch",
+      "method": "Fetch",
+      "kind": "command",
+      "arguments": [
+        {
+          "name": "remote",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ],
+      "result": [
+        {
+          "name": "objects_received",
+          "type": "UBIGINT",
+          "nullable": false
+        },
+        {
+          "name": "bytes_received",
+          "type": "UBIGINT",
+          "nullable": false
+        }
+      ],
+      "effect": "transfer",
+      "visibility": "experimental"
+    },
+    {
+      "name": "differential_vcs_push",
+      "method": "Push",
+      "kind": "command",
+      "arguments": [
+        {
+          "name": "remote",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "branch",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "expected_head",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ],
+      "result": [
+        {
+          "name": "commit_id",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ],
+      "effect": "transfer",
+      "visibility": "experimental"
+    },
+    {
+      "name": "differential_vcs_fast_forward",
+      "method": "FastForward",
+      "kind": "command",
+      "arguments": [
+        {
+          "name": "revision",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ],
+      "result": [
+        {
+          "name": "commit_id",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ],
+      "effect": "publication",
+      "visibility": "experimental"
+    },
+    {
+      "name": "differential_vcs_fetch_stats",
+      "method": "LastFetchStats",
+      "kind": "query",
+      "arguments": [],
+      "result": [
+        {
+          "name": "objects_received",
+          "type": "UBIGINT",
+          "nullable": false
+        },
+        {
+          "name": "bytes_received",
+          "type": "UBIGINT",
+          "nullable": false
+        }
+      ],
+      "effect": "read",
+      "visibility": "experimental"
+    },
+    {
+      "name": "differential_vcs_refs",
+      "method": "Refs",
+      "kind": "query",
+      "arguments": [],
+      "result": [
+        {
+          "name": "name",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "commit_id",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ],
+      "effect": "read",
+      "visibility": "experimental"
+    },
+    {
+      "name": "differential_vcs_objects",
+      "method": "Objects",
+      "kind": "query",
+      "arguments": [],
+      "result": [
+        {
+          "name": "object_id",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "object_type",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "size_bytes",
+          "type": "UBIGINT",
+          "nullable": false
+        }
+      ],
+      "effect": "read",
+      "visibility": "experimental"
+    },
+    {
+      "name": "differential_vcs_gc_plan",
+      "method": "GcPlan",
+      "kind": "query",
+      "arguments": [],
+      "result": [
+        {
+          "name": "object_id",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "reachable",
+          "type": "BOOLEAN",
+          "nullable": false
+        },
+        {
+          "name": "reason",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ],
+      "effect": "read",
+      "visibility": "experimental"
+    },
+    {
+      "name": "differential_vcs_gc",
+      "method": "Collect",
+      "kind": "command",
+      "arguments": [
+        {
+          "name": "mode",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ],
+      "result": [
+        {
+          "name": "objects_reclaimed",
+          "type": "UBIGINT",
+          "nullable": false
+        },
+        {
+          "name": "bytes_reclaimed",
+          "type": "UBIGINT",
+          "nullable": false
+        }
+      ],
+      "effect": "maintenance",
+      "visibility": "experimental"
+    },
+    {
+      "name": "differential_vcs_pin",
+      "method": "Pin",
+      "kind": "command",
+      "arguments": [
+        {
+          "name": "commit",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ],
+      "result": [
+        {
+          "name": "success",
+          "type": "BOOLEAN",
+          "nullable": false
+        }
+      ],
+      "effect": "refs",
+      "visibility": "experimental"
+    },
+    {
+      "name": "differential_vcs_unpin",
+      "method": "Unpin",
+      "kind": "command",
+      "arguments": [
+        {
+          "name": "commit",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ],
+      "result": [
+        {
+          "name": "success",
+          "type": "BOOLEAN",
+          "nullable": false
+        }
+      ],
+      "effect": "refs",
+      "visibility": "experimental"
+    },
+    {
+      "name": "differential_vcs_test_fault",
+      "method": "ConfigureVcsTestFault",
+      "kind": "command",
+      "arguments": [
+        {
+          "name": "component",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "phase",
+          "type": "VARCHAR",
+          "nullable": false
+        },
+        {
+          "name": "action",
+          "type": "VARCHAR",
+          "nullable": false
+        }
+      ],
+      "result": [
+        {
+          "name": "success",
+          "type": "BOOLEAN",
+          "nullable": false
+        }
+      ],
+      "effect": "test",
+      "visibility": "test-only"
+    }
+  ]
+}
