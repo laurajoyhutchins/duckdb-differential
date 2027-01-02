@@ -164,6 +164,7 @@ foreign keys enforced. The extension refuses unrelated SQLite files and unknown 
 | `branch_conflicts(branch_id, snapshot, remote_snapshot, kept_branch, detected_at)` | Shared databases: branches whose head update failed because another writer moved the head (`snapshot` could not become the head; S3 was at `remote_snapshot`). With `kept_branch`, the snapshot was published as that branch (`ON_CONFLICT 'branch'`). Cleared by a successful head update or by adopting a head. |
 | `branch_head_writes(provider_id, key, etag, write_id, pending, snapshot)` | This repository's last write of each S3 branch head: its ETag, write ID and snapshot, and the write ID of an attempt whose response was lost. For a shared database also the head version adopted at ATTACH: the base its next update must still find. |
 | `collection_results`, `compaction_details` | Durable results of maintenance requests. |
+| `vcs_manifests(database_id, state_id, manifest)` | Immutable canonical logical schema and table-content digest manifest; SHA-256 of canonical bytes is the state ID. Conservatively retained until portable history GC exists. |
 | `vcs_commits(database_id, commit_id, snapshot_id, envelope)` | Immutable portable commit envelope and native snapshot binding. Commit identity is unique within a logical database; the local snapshot number is not hashed. |
 | `vcs_workspaces(branch_id, database_id, head_commit, revision, stage_root, stage_state_id)` | Experimental writer-branch logical head, revision fence and optional staged checkpoint. The stage root is a durable local retention root. |
 
@@ -188,7 +189,7 @@ The workspace revision and expected head fence every staging and publication mut
 native writer epoch, sealed working checkpoint and absence of nonempty native WAL sidecars
 are checked separately. The caller must finish SQL transactions and serialize native mutations.
 A publication atomically registers the candidate as a native immutable snapshot, binds its
-portable commit envelope, updates branch/head and history and clears the stage. It does **not**
+portable commit envelope, verifies the staged manifest, updates branch/head and history and clears the stage. It does **not**
 replace the working inode, native generation or WAL. An identical existing portable commit
 reuses its snapshot binding. A VCS branch fork copies the committed native snapshot map and
 shares the portable head; it does not copy the source's staged or working changes.
@@ -196,8 +197,11 @@ shares the portable head; it does not copy the source's staged or working change
 Legacy snapshot publishing, compound restore/drop and existing-target merges reject a VCS
 workspace. The format-2 gate does not yet provide network exchange, canonical logical state
 manifest generation, SQL table selection, branch switching, durable merge conflict state or
-distributed collection. Only the caller-validated logical state digest is stored in the commit
-envelope. See the development contract under `test/vcs_contract/contract/WORKSPACE.md`.
+distributed collection. The canonical manifest bytes are stored in the same SQLite
+authority as the stage and commit envelope, and their hash is verified on reads.
+Schema, table and column identities are independent of names; the codec does not
+yet observe DuckDB catalog mutations or derive canonical typed row digests.
+The caller must still validate the native checkpoint against the supplied manifest. See the development contract under `test/vcs_contract/contract/WORKSPACE.md`.
 
 
 `differential_cleanup_metadata` deletes completed `operations` (with their `collection_results`

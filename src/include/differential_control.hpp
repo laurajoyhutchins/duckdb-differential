@@ -308,14 +308,15 @@ class Control {
     // lease, has completed a checkpoint, and has independently validated the
     // logical state manifest. A candidate must remain pinned until staging commits.
     vcs::VcsWorkspaceState InitializeVcsWorkspace(const BranchLock &, const Root &,
-                                                  const std::string &state_id, uint64_t timestamp);
+                                                  const vcs::StateManifest &manifest, uint64_t timestamp);
     vcs::VcsWorkspaceState ReadVcsWorkspace(const std::string &database, const std::string &branch_id);
     vcs::VcsWorkspaceState CreateVcsBranch(const BranchLock &, const vcs::VcsWorkspaceState &expected,
                                           const std::string &working_root, const std::string &name);
     vcs::VcsCommitRecord ReadVcsCommit(const std::string &database, const std::string &commit_id);
     vcs::VcsWorkspaceState StageVcsCheckpoint(const BranchLock &, const vcs::VcsWorkspaceState &expected,
                                               const std::string &working_root, const Root &candidate,
-                                              const std::string &state_id);
+                                              const vcs::StateManifest &manifest);
+    vcs::StateManifest ReadVcsManifest(const std::string &database, const std::string &state_id);
     vcs::VcsWorkspaceState PublishVcsStage(const BranchLock &, const vcs::VcsWorkspaceState &expected,
                                            const std::string &working_root, uint64_t timestamp,
                                            const std::string &author, const std::string &message);
@@ -530,6 +531,8 @@ class Control {
     Branch CheckVcsWriterTx(const BranchLock &, const std::string &working_root);
     vcs::VcsWorkspaceState ReadVcsWorkspaceTx(const Branch &);
     void CheckVcsWorkspaceTx(const vcs::VcsWorkspaceState &current, const vcs::VcsWorkspaceState &expected);
+    std::string RecordVcsManifestTx(const std::string &database, const vcs::StateManifest &);
+    vcs::StateManifest ReadVcsManifestTx(const std::string &database, const std::string &state_id);
     void RecordVcsCommitTx(const Snapshot &, const vcs::PortableCommit &);
     void RecordAncestry(const Snapshot &, SnapshotParents);
     void ReserveMergeResolutions(const Operation &, const std::string &specification);

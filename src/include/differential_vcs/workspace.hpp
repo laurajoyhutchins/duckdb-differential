@@ -1,5 +1,6 @@
 #pragma once
 #include "differential_vcs/history.hpp"
+#include "differential_vcs/manifest.hpp"
 #include <cstdint>
 #include <string>
 

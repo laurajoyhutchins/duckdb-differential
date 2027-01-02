@@ -27,6 +27,7 @@ set(STORE_SOURCES
     src/metadata/control.cpp
     src/metadata/ancestry.cpp
     src/metadata/vcs_history.cpp
+    src/metadata/vcs_manifest.cpp
     src/metadata/vcs_workspace.cpp
     src/metadata/merge_publication.cpp
     src/metadata/merge_target.cpp
@@ -71,7 +72,7 @@ if(DIFFERENTIAL_TEST_HOOKS)
   add_library(differential_store STATIC ${STORE_SOURCES})
   target_compile_definitions(differential_store PUBLIC DIFFERENTIAL_TEST_HOOKS)
   target_link_libraries(differential_store PUBLIC unofficial::sqlite3::sqlite3 OpenSSL::Crypto)
-  foreach(test store_test store_faults control_test control_races ancestry_test local_pools shared_test remote_gc_test vcs_history_test vcs_workspace_test)
+  foreach(test store_test store_faults control_test control_races ancestry_test local_pools shared_test remote_gc_test vcs_history_test vcs_manifest_test vcs_workspace_test)
     add_executable(${test} test/unit/${test}.cpp)
     target_link_libraries(${test} PRIVATE differential_store)
     add_test(NAME ${test} COMMAND ${test})

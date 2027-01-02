@@ -20,6 +20,9 @@
 
 Each decision was made by the repository owner; changing one needs the owner's agreement.
 
+- **Logical VCS control format 2 (2027-01-01).** Owner approved a one-way explicit
+  activation gate with older clients closed before activation. Ordinary repositories stay at
+  control format 1; experimental VCS activation is not yet exposed to SQL.
 - **Native-equivalent durability.** Writes go to an overlay and the file group's append-only
   segment, and are durable at native `FileSync` (segment `fsync`, then SQLite FULL with `fsync`,
   on every OS as native DuckDB; macOS included, no `F_FULLFSYNC`: owner decision 2026-10-19).

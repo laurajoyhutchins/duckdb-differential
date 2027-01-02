@@ -104,3 +104,9 @@ test_vcs_history:
 	mkdir -p build
 	$(CXX) -std=c++17 -Wall -Wextra -Werror -Isrc/include test/unit/vcs_history_test.cpp src/metadata/vcs_history.cpp -lcrypto -o build/vcs_history_test
 	build/vcs_history_test
+
+.PHONY: test_vcs_manifest
+test_vcs_manifest:
+	mkdir -p build
+	$(CXX) -std=c++17 -Wall -Wextra -Werror -Isrc/include test/unit/vcs_manifest_test.cpp src/metadata/vcs_manifest.cpp -lcrypto -o build/vcs_manifest_test
+	build/vcs_manifest_test

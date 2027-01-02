@@ -138,8 +138,8 @@ Control::Control(std::shared_ptr<Store> store, std::function<int64_t()> clock)
         if (!v.Step() || (v.Int(0) != CONTROL_FORMAT && v.Int(0) != VCS_CONTROL_FORMAT))
             throw std::runtime_error("[differential:incompatible_format] Unsupported differential control format");
         if (v.Int(0) == VCS_CONTROL_FORMAT) {
-            Query vcs(db, "SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('vcs_commits','vcs_workspaces')");
-            if (!vcs.Step() || vcs.Int(0) != 2)
+            Query vcs(db, "SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('vcs_commits','vcs_workspaces','vcs_manifests')");
+            if (!vcs.Step() || vcs.Int(0) != 3)
                 throw std::runtime_error("[differential:corrupt_data] VCS metadata schema is missing");
         }
     } else {

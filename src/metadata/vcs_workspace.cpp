@@ -12,6 +12,10 @@ void Control::CreateVcsMetadataTx() {
     // All portable commit/checkpoint mappings and staging roots live in the
     // existing SQLite FULL authority. No second reference or payload store.
     Execute(store->db, R"SQL(
+CREATE TABLE IF NOT EXISTS vcs_manifests(
+ database_id TEXT NOT NULL REFERENCES databases(id), state_id TEXT NOT NULL, manifest BLOB NOT NULL,
+ PRIMARY KEY(database_id,state_id)
+) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS vcs_commits(
  database_id TEXT NOT NULL, commit_id TEXT NOT NULL, snapshot_id INTEGER NOT NULL,
  envelope BLOB NOT NULL,
@@ -69,7 +73,7 @@ Branch Control::CheckVcsWriterTx(const BranchLock &lease, const std::string &wor
 
 vcs::VcsWorkspaceState Control::ReadVcsWorkspaceTx(const Branch &branch) {
     Query q(store->db, "SELECT w.database_id,w.head_commit,w.revision,w.stage_root,w.stage_state_id,c.snapshot_id,"
-                       "s.root,s.retired,s.evicted FROM vcs_workspaces w JOIN vcs_commits c ON c.database_id=w.database_id "
+                       "s.root,s.retired,s.evicted,c.envelope FROM vcs_workspaces w JOIN vcs_commits c ON c.database_id=w.database_id "
                        "AND c.commit_id=w.head_commit JOIN snapshots s ON s.database_id=c.database_id "
                        "AND s.id=c.snapshot_id WHERE w.branch_id=?");
     q.Text(1, branch.id);
@@ -78,6 +82,10 @@ vcs::VcsWorkspaceState Control::ReadVcsWorkspaceTx(const Branch &branch) {
     if (result.database != branch.database || result.snapshot != branch.head ||
         q.Text(6) != branch.root || q.Int(7) || q.Int(8))
         VcsError("stale_head", "Native and logical workspace heads disagree");
+    auto commit = vcs::DecodeCommit(q.Text(9));
+    if (vcs::CommitId(commit) != result.head) VcsError("corrupt_data", "Workspace head envelope hash mismatch");
+    ReadVcsManifestTx(result.database, commit.state_id);
+    if (!result.stage_state_id.empty()) ReadVcsManifestTx(result.database, result.stage_state_id);
     return result;
 }
 
@@ -96,6 +104,7 @@ vcs::VcsCommitRecord Control::ReadVcsCommit(const std::string &database, const s
     auto commit = vcs::DecodeCommit(q.Text(1));
     if (vcs::CommitId(commit) != commit_id)
         VcsError("corrupt_data", "Portable commit envelope hash mismatch");
+    ReadVcsManifestTx(DatabaseID(database), commit.state_id);
     return {commit_id, q.Int(0), std::move(commit)};
 }
 
@@ -107,7 +116,33 @@ void Control::CheckVcsWorkspaceTx(const vcs::VcsWorkspaceState &current, const v
         VcsError("vcs_limit", "VCS workspace revision exhausted");
 }
 
+std::string Control::RecordVcsManifestTx(const std::string &database, const vcs::StateManifest &manifest) {
+    auto id = vcs::ManifestId(manifest), bytes = vcs::EncodeManifest(manifest);
+    Query(store->db, "INSERT OR IGNORE INTO vcs_manifests VALUES(?,?,?)")
+        .Text(1,database).Text(2,id).Blob(3,bytes.data(),int(bytes.size())).Run();
+    Query q(store->db, "SELECT manifest FROM vcs_manifests WHERE database_id=? AND state_id=?");
+    q.Text(1,database).Text(2,id);
+    if (!q.Step() || q.Text(0)!=bytes) VcsError("corrupt_data", "Manifest identity collision");
+    return id;
+}
+
+vcs::StateManifest Control::ReadVcsManifestTx(const std::string &database, const std::string &state_id) {
+    Query q(store->db, "SELECT manifest FROM vcs_manifests WHERE database_id=? AND state_id=?");
+    q.Text(1,database).Text(2,state_id);
+    if (!q.Step()) VcsError("corrupt_data", "Missing logical state manifest");
+    auto manifest = vcs::DecodeManifest(q.Text(0));
+    if (vcs::ManifestId(manifest)!=state_id) VcsError("corrupt_data", "Logical state manifest hash mismatch");
+    return manifest;
+}
+
+vcs::StateManifest Control::ReadVcsManifest(const std::string &database, const std::string &state_id) {
+    std::lock_guard<std::recursive_mutex> guard(store->mutex);
+    ReadTransaction tx(store->db);
+    return ReadVcsManifestTx(DatabaseID(database),state_id);
+}
+
 void Control::RecordVcsCommitTx(const Snapshot &snapshot, const vcs::PortableCommit &commit) {
+    ReadVcsManifestTx(snapshot.database, commit.state_id);
     auto id = vcs::CommitId(commit), bytes = vcs::EncodeCommit(commit);
     for (const auto &parent : commit.parents) {
         Query q(store->db, "SELECT 1 FROM vcs_commits WHERE database_id=? AND commit_id=?");
@@ -119,15 +154,15 @@ void Control::RecordVcsCommitTx(const Snapshot &snapshot, const vcs::PortableCom
 }
 
 vcs::VcsWorkspaceState Control::InitializeVcsWorkspace(const BranchLock &lease, const Root &checkpoint,
-                                                      const std::string &state_id, uint64_t timestamp) {
-    vcs::PortableCommit commit{state_id, {}, timestamp, "", "genesis"};
-    auto id = vcs::CommitId(commit);
+                                                      const vcs::StateManifest &manifest, uint64_t timestamp) {
     std::lock_guard<std::recursive_mutex> guard(store->mutex);
     Transaction tx(store->db);
     auto branch = CheckVcsWriterTx(lease, checkpoint.id);
     RejectLegacyVcsBranchTx(branch.id);
     if (branch.head != 0 || store->RootSizeTx(checkpoint.id) != checkpoint.size)
         VcsError("vcs_invalid", "Genesis requires a fresh branch and a valid checkpoint");
+    vcs::PortableCommit commit{RecordVcsManifestTx(branch.database, manifest), {}, timestamp, "", "genesis"};
+    auto id = vcs::CommitId(commit);
     auto snapshot = Publish(branch, checkpoint, {"", "", "genesis", ""}, Timestamp(), std::nullopt, true);
     RecordVcsCommitTx(snapshot, commit);
     Query(store->db, "INSERT INTO vcs_workspaces VALUES(?,?,?,0,NULL,NULL)")
@@ -161,9 +196,7 @@ vcs::VcsWorkspaceState Control::CreateVcsBranch(const BranchLock &lease,
 
 vcs::VcsWorkspaceState Control::StageVcsCheckpoint(const BranchLock &lease,
     const vcs::VcsWorkspaceState &expected, const std::string &working_root, const Root &candidate,
-    const std::string &state_id) {
-    // Validate digest shape/codec bounds without assigning a commit identity.
-    vcs::EncodeCommit({state_id, {}, 0, "", ""});
+    const vcs::StateManifest &manifest) {
     std::lock_guard<std::recursive_mutex> guard(store->mutex);
     Transaction tx(store->db);
     auto branch = CheckVcsWriterTx(lease, working_root);
@@ -171,6 +204,7 @@ vcs::VcsWorkspaceState Control::StageVcsCheckpoint(const BranchLock &lease,
     CheckVcsWorkspaceTx(current, expected);
     if (candidate.id.empty() || store->RootSizeTx(candidate.id) != candidate.size)
         VcsError("vcs_invalid", "Staged candidate checkpoint missing or invalid");
+    auto state_id = RecordVcsManifestTx(branch.database, manifest);
     Query(store->db, "UPDATE vcs_workspaces SET stage_root=?,stage_state_id=?,revision=revision+1 WHERE branch_id=?")
         .Text(1, candidate.id).Text(2, state_id).Text(3, branch.id).Run();
     control::Crash("vcs_stage_recorded");
