@@ -1,5 +1,6 @@
 #pragma once
 #include "differential_store.hpp"
+#include "differential_vcs/workspace.hpp"
 #include "differential_s3.hpp"
 #include "differential_merge_budget.hpp"
 #include <condition_variable>
@@ -11,6 +12,9 @@
 namespace differential {
 // Version of the control tables (databases, branches, snapshots, operations, exports).
 constexpr int CONTROL_FORMAT = 1;
+// Explicitly activated VCS repositories must not be opened by a legacy
+// extension whose collector does not understand the new retention roots.
+constexpr int VCS_CONTROL_FORMAT = 2;
 struct MetadataCell {
     bool null = true;
     int64_t number = 0;
@@ -300,6 +304,21 @@ class Control {
     std::string EnsureLocalPool(const std::string &path);
     // The DATA_PATH a database was created with ("" for the default pool).
     std::string DataPath(const std::string &database);
+    // Experimental local VCS publication boundary. Caller owns the native writer
+    // lease, has completed a checkpoint, and has independently validated the
+    // logical state manifest. A candidate must remain pinned until staging commits.
+    vcs::VcsWorkspaceState InitializeVcsWorkspace(const BranchLock &, const Root &,
+                                                  const std::string &state_id, uint64_t timestamp);
+    vcs::VcsWorkspaceState ReadVcsWorkspace(const std::string &database, const std::string &branch_id);
+    vcs::VcsWorkspaceState CreateVcsBranch(const BranchLock &, const vcs::VcsWorkspaceState &expected,
+                                          const std::string &working_root, const std::string &name);
+    vcs::VcsCommitRecord ReadVcsCommit(const std::string &database, const std::string &commit_id);
+    vcs::VcsWorkspaceState StageVcsCheckpoint(const BranchLock &, const vcs::VcsWorkspaceState &expected,
+                                              const std::string &working_root, const Root &candidate,
+                                              const std::string &state_id);
+    vcs::VcsWorkspaceState PublishVcsStage(const BranchLock &, const vcs::VcsWorkspaceState &expected,
+                                           const std::string &working_root, uint64_t timestamp,
+                                           const std::string &author, const std::string &message);
     Operation BeginSnapshot(const Branch &, const SnapshotInfo &, const std::string &request);
     Operation PublishSnapshot(const Operation &, const Branch &, const Root &, int64_t captured_at);
     Operation CreateBranch(const std::string &database, int64_t snapshot, const std::string &name,
@@ -505,7 +524,13 @@ class Control {
     void Validate(const Branch &);
     void AssignProvider(const std::string &database, const std::string &provider);
     Snapshot Publish(const Branch &, const Root &, const SnapshotInfo &, int64_t captured_at,
-                     std::optional<SnapshotParents> parents = std::nullopt);
+                     std::optional<SnapshotParents> parents = std::nullopt, bool vcs_publication = false);
+    void CreateVcsMetadataTx();
+    void RejectLegacyVcsBranchTx(const std::string &branch);
+    Branch CheckVcsWriterTx(const BranchLock &, const std::string &working_root);
+    vcs::VcsWorkspaceState ReadVcsWorkspaceTx(const Branch &);
+    void CheckVcsWorkspaceTx(const vcs::VcsWorkspaceState &current, const vcs::VcsWorkspaceState &expected);
+    void RecordVcsCommitTx(const Snapshot &, const vcs::PortableCommit &);
     void RecordAncestry(const Snapshot &, SnapshotParents);
     void ReserveMergeResolutions(const Operation &, const std::string &specification);
     void ReserveMergeSchema(const Operation &, const std::string &mode, bool create);

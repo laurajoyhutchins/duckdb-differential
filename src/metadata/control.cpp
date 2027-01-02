@@ -130,12 +130,18 @@ Control::Control(std::shared_ptr<Store> store, std::function<int64_t()> clock)
     std::lock_guard<std::recursive_mutex> guard(this->store->mutex);
     auto db = this->store->db;
     Transaction tx(db);
-    // One control format. A new repository gets the schema; any other version is refused.
+    // New ordinary repositories start at format 1. Explicit experimental VCS
+    // activation fences older binaries with format 2; all unknown versions are refused.
     Query existing(db, "SELECT 1 FROM sqlite_master WHERE type='table' AND name='control_format'");
     if (existing.Step()) {
         Query v(db, "SELECT version FROM control_format");
-        if (!v.Step() || v.Int(0) != CONTROL_FORMAT)
+        if (!v.Step() || (v.Int(0) != CONTROL_FORMAT && v.Int(0) != VCS_CONTROL_FORMAT))
             throw std::runtime_error("[differential:incompatible_format] Unsupported differential control format");
+        if (v.Int(0) == VCS_CONTROL_FORMAT) {
+            Query vcs(db, "SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('vcs_commits','vcs_workspaces')");
+            if (!vcs.Step() || vcs.Int(0) != 2)
+                throw std::runtime_error("[differential:corrupt_data] VCS metadata schema is missing");
+        }
     } else {
         Execute(db, R"SQL(
 CREATE TABLE control_format(version INTEGER NOT NULL, repository_id TEXT NOT NULL);
@@ -189,6 +195,7 @@ CREATE TABLE IF NOT EXISTS remote_commit_descriptors(provider_id TEXT NOT NULL, 
 CREATE TABLE IF NOT EXISTS ship_config(database_id TEXT PRIMARY KEY REFERENCES databases(id), mode TEXT NOT NULL CHECK(mode IN ('async','sync')), interval_ms INTEGER NOT NULL CHECK(interval_ms>=0)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS ship_chains(branch_id TEXT PRIMARY KEY, database_id TEXT NOT NULL, chain INTEGER NOT NULL, epoch INTEGER NOT NULL, epoch_hash TEXT NOT NULL, base TEXT NOT NULL, known TEXT NOT NULL, shipped_sequence INTEGER NOT NULL, chain_bytes INTEGER NOT NULL, shipped_at INTEGER NOT NULL, pending TEXT NOT NULL DEFAULT '') WITHOUT ROWID;
 )SQL");
+    CreateVcsMetadataTx();
     tx.Commit();
 }
 std::string Control::RepositoryID() {
@@ -805,6 +812,7 @@ void Control::DropBranchLocally(const std::string &database, const std::string &
     std::lock_guard<std::recursive_mutex> guard(store->mutex);
     Transaction tx(store->db);
     auto b = GetBranch(database, branch, true);
+    RejectLegacyVcsBranchTx(b.id);
     UnlinkBranchFiles(b);
     Query(store->db, "UPDATE branches SET state='deleted',epoch=epoch+1 WHERE id=?").Text(1, b.id).Run();
     Query(store->db, "DELETE FROM branch_conflicts WHERE branch_id=?").Text(1, b.id).Run();
@@ -897,6 +905,7 @@ Operation Control::BeginSnapshot(const Branch &b, const SnapshotInfo &info, cons
     if (o.state != "complete") {
         // Head may have advanced through another completed snapshot on this writer; epoch is the fence.
         auto current = GetBranch(b.database, b.id, true);
+        RejectLegacyVcsBranchTx(b.id);
         if (current.epoch != b.epoch)
             throw std::runtime_error("[differential:stale_epoch] Stale writer epoch");
         o.database = b.database;
@@ -919,7 +928,8 @@ void Control::Event(const Branch &b, int64_t snapshot, int64_t timestamp) {
         .Run();
 }
 Snapshot Control::Publish(const Branch &b, const Root &root, const SnapshotInfo &info, int64_t captured_at,
-                          std::optional<SnapshotParents> parents) {
+                          std::optional<SnapshotParents> parents, bool vcs_publication) {
+    if (!vcs_publication) RejectLegacyVcsBranchTx(b.id);
     const auto &name = info.name;
     Query count(store->db, "SELECT last_snapshot FROM databases WHERE id=?");
     count.Text(1, b.database);
@@ -1127,6 +1137,7 @@ Control::PrepareCompound(const std::string &database, const std::string &branch,
         return {o, nullptr};
     }
     auto b = o.branch.empty() ? GetBranch(database_id, branch) : GetBranch(database_id, o.branch, true);
+    RejectLegacyVcsBranchTx(b.id);
     auto lock = std::make_shared<BranchLock>();
     auto path = std::filesystem::path(store->directory) / "locks";
     store->permissions.CreateDirectories(path);

@@ -7,12 +7,17 @@ revisions: M3 `88133f09588`, M4 sibling `45c6a65032e`, M5
 `add8cf3f42e7185965653c9ba354e9db36bc9c29`.
 
 **Runtime services not implemented:** the 37 proposed functions are not registered; the
-runtime suite is intentionally RED until implementation. No storage engine,
-DuckDB source patch, existing Differential SQL alias, daemon, or migration of
-on-disk format is introduced. A native portable commit envelope and
+runtime suite is intentionally RED until implementation. No separate storage
+engine, DuckDB source patch, existing Differential SQL alias, or daemon is
+introduced. Explicit experimental workspace activation requires control format
+2; ordinary repositories remain on format 1. A native portable commit envelope and
 bounded history verification implementation are available as foundational
-primitives; see [history codec](contract/HISTORY.md). These do not
-yet bind native checkpoints or logical manifests, move refs, or transfer data.
+primitives; see [history codec](contract/HISTORY.md). The internal workspace
+publication layer now binds sealed native checkpoints to portable commits and
+persists staging and branch refs in the existing metadata store. See
+[workspace authority](contract/WORKSPACE.md). SQL candidate construction,
+logical state manifests, caller-bound session integration and history exchange
+are still outstanding.
 
 ## Run
 

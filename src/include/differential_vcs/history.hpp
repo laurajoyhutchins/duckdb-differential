@@ -13,7 +13,7 @@ namespace differential::vcs {
 struct PortableCommit {
     std::string state_id;
     std::vector<std::string> parents;
-    uint64_t timestamp;
+    uint64_t timestamp; // UTC microseconds since the Unix epoch
     std::string author, message;
 };
 struct HistoryLimits {

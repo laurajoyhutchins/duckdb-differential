@@ -39,6 +39,7 @@ constexpr const char *DATABASES_SQL =
 constexpr const char *RETENTION_ROOTS_SQL = R"SQL(
 SELECT 'snapshot',database_id||'/'||id,root FROM snapshots WHERE retired=0 AND evicted=0
 UNION ALL SELECT 'branch',id,root FROM branches WHERE state='active' AND root IS NOT NULL
+UNION ALL SELECT 'vcs_stage',branch_id,stage_root FROM vcs_workspaces WHERE stage_root IS NOT NULL
 UNION ALL SELECT 'reader_pin',id,root FROM pins WHERE root IS NOT NULL
 UNION ALL SELECT 'generation',cast(g.file AS TEXT),g.root FROM generations g JOIN files f ON f.id=g.file WHERE f.name IS NOT NULL OR EXISTS(SELECT 1 FROM pins p WHERE p.file=f.id)
 UNION ALL SELECT 'compound_target',operation_id,target_root FROM compound_intents WHERE target_root IS NOT NULL
@@ -49,6 +50,7 @@ ORDER BY 1,2)SQL";
 constexpr const char *ROOT_LIVE_SQL = R"SQL(SELECT
 EXISTS(SELECT 1 FROM snapshots WHERE root=?1 AND retired=0 AND evicted=0)
 OR EXISTS(SELECT 1 FROM branches WHERE root=?1 AND state='active')
+OR EXISTS(SELECT 1 FROM vcs_workspaces WHERE stage_root=?1)
 OR EXISTS(SELECT 1 FROM pins WHERE root=?1)
 OR EXISTS(SELECT 1 FROM generations g JOIN files f ON f.id=g.file WHERE g.root=?1 AND (f.name IS NOT NULL OR EXISTS(SELECT 1 FROM pins p WHERE p.file=f.id)))
 OR EXISTS(SELECT 1 FROM compound_intents WHERE target_root=?1)
@@ -56,6 +58,7 @@ OR EXISTS(SELECT 1 FROM export_roots WHERE root=?1 AND state='pending'))SQL";
 // Whole-repository reachability, used only by explicit dry runs on a read snapshot.
 constexpr const char *LIVE_CTE = R"SQL(WITH live_files AS (SELECT id FROM files f WHERE name IS NOT NULL OR EXISTS(SELECT 1 FROM pins p WHERE p.file=f.id)),
 live_roots AS (SELECT root FROM snapshots WHERE retired=0 AND evicted=0 UNION SELECT root FROM branches WHERE state='active' AND root IS NOT NULL
+UNION SELECT stage_root FROM vcs_workspaces WHERE stage_root IS NOT NULL
 UNION SELECT root FROM pins WHERE root IS NOT NULL UNION SELECT root FROM generations WHERE file IN (SELECT id FROM live_files)
 UNION SELECT target_root FROM compound_intents WHERE target_root IS NOT NULL UNION SELECT root FROM export_roots WHERE state='pending'),
 live_pages AS (SELECT page FROM root_pages WHERE root IN (SELECT root FROM live_roots) UNION SELECT page FROM file_pages WHERE page IS NOT NULL AND file IN (SELECT id FROM live_files))

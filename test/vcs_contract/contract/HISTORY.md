@@ -13,7 +13,7 @@ Hash fields are exactly 64 lowercase ASCII hex digits.
 1. Domain separator: ASCII `differential-vcs-commit-v1` followed by NUL.
 2. Logical state manifest digest (SHA-256).
 3. Parent count, followed by that many ordered commit digests.
-4. Timestamp integer (the service must choose a consistent UTC unit).
+4. UTC timestamp in microseconds since the Unix epoch (matching native Differential metadata).
 5. Author byte length followed by exactly that many bytes.
 6. Message byte length followed by exactly that many bytes.
 

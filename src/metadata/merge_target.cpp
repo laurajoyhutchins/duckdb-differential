@@ -53,6 +53,7 @@ std::shared_ptr<BranchLock> Control::PrepareMergeTarget(const Operation &op) {
     if (!identity.Step())
         throw std::runtime_error("[differential:merge_target_changed] Target identity or head changed; abort and use a new request_id");
     auto b = GetBranch(f[0], f[6], true);
+    RejectLegacyVcsBranchTx(b.id);
     Query pending(store->db, "SELECT operation_id,expected_head FROM compound_intents WHERE branch_id=?");
     pending.Text(1, b.id);
     if (pending.Step()) {

@@ -1,13 +1,15 @@
 # Storage mechanisms and formats
 
 This page specifies how `differential` stores data: locally in a repository, in optional local
-payload pools, and in S3 exports. Each component has exactly one format; anything else is
-refused with `[differential:incompatible_format]`; there are no migrations:
+payload pools, and in S3 exports. Unknown formats are refused with
+`[differential:incompatible_format]`. Ordinary repositories retain control format 1.
+The experimental internal VCS workspace activation uses a one-way control format 2 gate;
+no SQL command activates this format yet. The byte-store and export formats are unchanged:
 
 | Component | Format identifier |
 | --- | --- |
 | Local store (`engine.sqlite`, `PRAGMA user_version`) | 2 |
-| Control metadata (`control_format.version`) | 1 |
+| Control metadata (`control_format.version`) | 1 (ordinary), 2 (activated experimental VCS) |
 | Manifest page / root identity | `differential-page-v1` / `differential-manifest-v1` |
 | Segment record (write journal and local payload) | `DSG2` |
 | S3 export descriptor | `differential-export-v2` |
@@ -144,7 +146,7 @@ foreign keys enforced. The extension refuses unrelated SQLite files and unknown 
 
 | Table | Purpose |
 | --- | --- |
-| `control_format(version, repository_id)` | Control version (1) and repository UUID. |
+| `control_format(version, repository_id)` | Control version (1 or experimental VCS 2) and repository UUID. |
 | `databases(id, name, last_snapshot, created_at, writers)` | Databases; `last_snapshot` is the per-database snapshot ID allocator; `writers` is `single` or `shared` (fixed at creation). |
 | `branches(id, database_id, name, state, root, epoch, head, created_at, source_database, source_snapshot)` | Branches. `root` is the latest sealed generation, `head` the latest snapshot, `epoch` fences stale writers. Names are unique among active branches. |
 | `snapshots(database_id, id, branch_id, name, root, published_at, captured_at, retired, evicted, author, commit_message, commit_extra_info)` | Public snapshots. Names are unique per database, including retired snapshots. |
@@ -162,6 +164,41 @@ foreign keys enforced. The extension refuses unrelated SQLite files and unknown 
 | `branch_conflicts(branch_id, snapshot, remote_snapshot, kept_branch, detected_at)` | Shared databases: branches whose head update failed because another writer moved the head (`snapshot` could not become the head; S3 was at `remote_snapshot`). With `kept_branch`, the snapshot was published as that branch (`ON_CONFLICT 'branch'`). Cleared by a successful head update or by adopting a head. |
 | `branch_head_writes(provider_id, key, etag, write_id, pending, snapshot)` | This repository's last write of each S3 branch head: its ETag, write ID and snapshot, and the write ID of an attempt whose response was lost. For a shared database also the head version adopted at ATTACH: the base its next update must still find. |
 | `collection_results`, `compaction_details` | Durable results of maintenance requests. |
+| `vcs_commits(database_id, commit_id, snapshot_id, envelope)` | Immutable portable commit envelope and native snapshot binding. Commit identity is unique within a logical database; the local snapshot number is not hashed. |
+| `vcs_workspaces(branch_id, database_id, head_commit, revision, stage_root, stage_state_id)` | Experimental writer-branch logical head, revision fence and optional staged checkpoint. The stage root is a durable local retention root. |
+
+### Experimental VCS activation and publication
+
+These tables are created empty on normal metadata open, without changing control format 1.
+The first internal VCS genesis transaction switches `control_format.version` to 2 along with the
+native snapshot, portable commit envelope and workspace. A format-1 binary must refuse a
+format-2 repository. Before activation, all older clients must be shut down: an already-open
+legacy collector does not know the new retention reason. The SQL activation path must enforce
+an exclusive upgrade boundary before it can be enabled; the internal methods are not registered
+as SQL commands yet. There is no downgrade.
+
+A staged root is sealed by the native byte store under a live pin and retained by the
+workspace row in the existing FULL SQLite authority transaction. Replacing/clearing the
+stage enqueues the old root in the standard GC queue. All retained-root listings, incremental
+collection checks and whole-repository dry-run reachability include the stage. Native snapshots
+bound to portable commits cannot be retired or evicted, including through bulk legacy operations,
+until portable history reachability collection is implemented.
+
+The workspace revision and expected head fence every staging and publication mutation. The
+native writer epoch, sealed working checkpoint and absence of nonempty native WAL sidecars
+are checked separately. The caller must finish SQL transactions and serialize native mutations.
+A publication atomically registers the candidate as a native immutable snapshot, binds its
+portable commit envelope, updates branch/head and history and clears the stage. It does **not**
+replace the working inode, native generation or WAL. An identical existing portable commit
+reuses its snapshot binding. A VCS branch fork copies the committed native snapshot map and
+shares the portable head; it does not copy the source's staged or working changes.
+
+Legacy snapshot publishing, compound restore/drop and existing-target merges reject a VCS
+workspace. The format-2 gate does not yet provide network exchange, canonical logical state
+manifest generation, SQL table selection, branch switching, durable merge conflict state or
+distributed collection. Only the caller-validated logical state digest is stored in the commit
+envelope. See the development contract under `test/vcs_contract/contract/WORKSPACE.md`.
+
 
 `differential_cleanup_metadata` deletes completed `operations` (with their `collection_results`
 and `compaction_details`) created before its cutoff, and `history` entries of retired snapshots
