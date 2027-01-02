@@ -12,6 +12,7 @@
 #include "duckdb/parser/constraints/unique_constraint.hpp"
 #include "duckdb/parser/constraints/not_null_constraint.hpp"
 #include "duckdb/parser/constraints/check_constraint.hpp"
+#include "duckdb/parser/constraints/foreign_key_constraint.hpp"
 #include "duckdb/parser/expression/function_expression.hpp"
 #include "duckdb/parser/expression/columnref_expression.hpp"
 #include "duckdb/parser/expression/star_expression.hpp"
@@ -28,6 +29,7 @@
 #include "duckdb/common/serializer/binary_deserializer.hpp"
 #include "duckdb/parser/qualified_name.hpp"
 #include <set>
+#include <algorithm>
 #include "duckdb/main/client_context.hpp"
 #include "duckdb/main/database_manager.hpp"
 #include "duckdb/main/query_result.hpp"
@@ -198,6 +200,7 @@ struct Table {
     vector<string> columns;
     vector<LogicalType> types;
     vector<idx_t> keys;
+    std::set<string> foreign_parents;
     std::map<string, string> indexes;
     std::map<string, std::shared_ptr<CreateIndexInfo>> index_definitions;
     std::shared_ptr<CreateTableInfo> definition;
@@ -485,7 +488,7 @@ struct Session {
         return shapes;
     }
     string schema_object, schema_object_type;
-    std::map<string, Table> Schema(const string &alias) {
+    std::map<string, Table> Schema(const string &alias, bool strict_foreign_keys) {
         views.clear();
         view_shapes.clear();
         view_info.clear(); view_order.clear();
@@ -574,7 +577,16 @@ struct Session {
                                 t.keys.push_back(key.index);
                     } else if (constraint->type == ConstraintType::CHECK)
                         CheckExpression(*conn.context, *constraint->Cast<CheckConstraint>().expression, true);
-                    else if (constraint->type != ConstraintType::NOT_NULL)
+                    else if (constraint->type == ConstraintType::FOREIGN_KEY && strict_foreign_keys) {
+                        auto &fk = constraint->Cast<ForeignKeyConstraint>();
+                        if (fk.info.type == ForeignKeyType::FK_TYPE_SELF_REFERENCE_TABLE)
+                            Unsupported("self-referencing foreign key: " + t.name);
+                        if (fk.info.type == ForeignKeyType::FK_TYPE_FOREIGN_KEY_TABLE) {
+                            if (fk.info.schema != "main" || !fk.referenced_table.Catalog().empty())
+                                Unsupported("non-local foreign key: " + t.name);
+                            t.foreign_parents.insert(StringUtil::Lower(fk.info.table.GetIdentifierName()));
+                        }
+                    } else if (constraint->type != ConstraintType::NOT_NULL)
                         Unsupported("only PRIMARY KEY, UNIQUE, NOT NULL and supported CHECK constraints are supported: " +
                                     t.name);
                 }
@@ -582,6 +594,16 @@ struct Session {
                     if (MergeNestedType(t.types[key])) Unsupported("nested primary keys");
                 if (t.keys.empty())
                     Unsupported("declared primary key required: " + t.name);
+                // DuckDB records an internal reverse FK constraint on the parent.
+                // Its ToString() is empty; it is re-created by binding the child
+                // DDL, not a user-declared constraint to render or replay.
+                if (strict_foreign_keys) {
+                    auto &constraints = create.constraints;
+                    constraints.erase(std::remove_if(constraints.begin(), constraints.end(), [](const unique_ptr<Constraint> &constraint) {
+                        return constraint->type == ConstraintType::FOREIGN_KEY &&
+                            constraint->Cast<ForeignKeyConstraint>().info.type == ForeignKeyType::FK_TYPE_PRIMARY_KEY_TABLE;
+                    }), constraints.end());
+                }
                 t.ddl = create.ToString();
                 t.definition.reset(static_cast<CreateTableInfo *>(info.release()));
                 ddl_bytes += t.ddl.size();
@@ -663,6 +685,37 @@ struct Session {
         return result;
     }
 };
+// Deterministic parent-first order for the unchanged strict FK catalog.
+vector<string> ForeignTableOrder(const std::map<string, Table> &tables) {
+    std::map<string, string> names;
+    bool has_foreign_keys = false;
+    for (auto &entry : tables) {
+        names.emplace(StringUtil::Lower(entry.first), entry.first);
+        has_foreign_keys |= !entry.second.foreign_parents.empty();
+    }
+    if (!has_foreign_keys) return {};
+    std::map<string, idx_t> outstanding;
+    std::map<string, vector<string>> children;
+    std::set<string> ready;
+    for (auto &entry : tables) {
+        outstanding[entry.first] = entry.second.foreign_parents.size();
+        if (entry.second.foreign_parents.empty()) ready.insert(entry.first);
+        for (auto &parent : entry.second.foreign_parents) {
+            auto found = names.find(parent);
+            if (found == names.end()) Unsupported("missing foreign key parent: " + parent);
+            children[found->second].push_back(entry.first);
+        }
+    }
+    vector<string> result;
+    while (!ready.empty()) {
+        auto name = *ready.begin(); ready.erase(ready.begin());
+        result.push_back(name);
+        for (auto &child : children[name])
+            if (--outstanding.at(child) == 0) ready.insert(child);
+    }
+    if (result.size() != tables.size()) Unsupported("cyclic foreign key graph");
+    return result;
+}
 // Compare catalog definitions before touching row data. Additions never change
 // existing columns/constraints/indexes: reconstruct the only allowed side DDL
 // from the base plus plain nullable columns and compare it with the actual DDL.
@@ -1615,7 +1668,7 @@ DetailBatch Details(Session &s, const Table &t, int64_t limit, int64_t offset, i
     s.Query("DROP TABLE merge_detail_page");
     return {Value::LIST(DetailType(), std::move(details)), count, bytes};
 }
-void Apply(Session &s, const Table &t, const string &stage) {
+void Apply(Session &s, const Table &t, const string &stage, const string &source, bool pre_dropped = false) {
     vector<string> join, columns, unchanged;
     for (auto k : t.keys)
         join.push_back("a." + Q(t.columns[k]) + "=r.k" + to_string(k));
@@ -1623,14 +1676,14 @@ void Apply(Session &s, const Table &t, const string &stage) {
         columns.push_back("r" + to_string(c));
         unchanged.push_back(t.InputColumn(c, 1, "a") + " AS " + Q(t.columns[c]));
     }
-    s.Query("CREATE TEMP TABLE merge_final AS SELECT " + Join(unchanged) + " FROM " + t.InputRelation(stage, 1) +
+    s.Query("CREATE TEMP TABLE merge_final AS SELECT " + Join(unchanged) + " FROM " + t.InputRelation(source, 1) +
             " a WHERE NOT EXISTS "
             "(SELECT 1 FROM merge_result r WHERE " +
             Join(join, " AND ") + ") UNION ALL SELECT " + Join(columns) +
             " FROM merge_result WHERE keep_row");
     s.execution.Phase("table_rebuild", t.name);
     // Fresh indexes avoid DuckDB's eager uniqueness checks against deleted/updated old rows.
-    if (t.input_present[1]) s.Query("DROP TABLE " + t.Qualified(stage));
+    if (t.input_present[1] && !pre_dropped) s.Query("DROP TABLE " + t.Qualified(stage));
     s.Query("USE " + Q(stage));
     s.Query(t.ddl);
     try {
@@ -1921,7 +1974,7 @@ LogicalMergeResult LogicalMerge(ClientContext &context, differential::Control &c
     bool view_mismatch = false, name_conflicts = false;
     for (idx_t n = 0; n < 3; n++) {
         try {
-            catalogs.push_back(s.Schema(aliases[n]));
+            catalogs.push_back(s.Schema(aliases[n], schema_policy.first == "strict"));
         } catch (const Exception &error) {
             auto message = ErrorData(error).RawMessage();
             if (!catalog_issues || message.find("[differential:merge_unsupported]") == string::npos) throw;
@@ -1950,6 +2003,7 @@ LogicalMergeResult LogicalMerge(ClientContext &context, differential::Control &c
     if (!catalog_mode && !add_tables && view_mismatch) Unsupported("schema mismatch: view definitions/output/dependencies must be unchanged");
     auto schema = catalog_mode ? PlanCatalogTables(catalogs)
                               : add_tables ? PlanTables(catalogs, input_views, name_conflicts) : PlanSchema(catalogs, false);
+    auto foreign_order = ForeignTableOrder(schema);
     Views planned_views;
     if (catalog_mode) {
         planned_views = PlanViews(input_view_info);
@@ -2216,17 +2270,33 @@ LogicalMergeResult LogicalMerge(ClientContext &context, differential::Control &c
             execution.Phase("table_dropped", entry.first);
         }
     }
-    idx_t ordinal = 0;
+    // Keep result ordinals in the schema's stable reporting order, but apply
+    // the FK graph parent-first. Drop children first from the private candidate.
+    // The pinned, immutable ours attachment still supplies every unchanged row.
+    vector<string> application_order;
+    std::map<string, idx_t> ordinals;
     for (auto &entry : schema) {
+        ordinals[entry.first] = application_order.size();
+        application_order.push_back(entry.first);
+    }
+    if (!foreign_order.empty()) {
+        for (auto it = foreign_order.rbegin(); it != foreign_order.rend(); ++it)
+            s.Query("DROP TABLE " + schema.at(*it).Qualified(stage_alias));
+        application_order = foreign_order;
+    }
+    idx_t completed = 0;
+    for (auto &name : application_order) {
+        auto &entry = *schema.find(name);
+        auto ordinal = ordinals.at(name);
         if (entry.second.drop_table) {
             if (preview) out.preview[ordinal][10] = Value("valid");
-            ordinal++; execution.Update([&](Progress &p) { p.completed = ordinal; }); continue;
+            ++completed; execution.Update([&](Progress &p) { p.completed = completed; }); continue;
         }
         s.Query("ALTER TABLE " + Q("merge_result_" + to_string(ordinal)) + " RENAME TO merge_result");
         try {
-            if (entry.second.rebuild_schema ||
+            if (!foreign_order.empty() || entry.second.rebuild_schema ||
                 s.Query("SELECT count(*) FROM merge_result")->Collection().GetValue(0, 0).GetValue<int64_t>())
-                Apply(s, entry.second, stage_alias);
+                Apply(s, entry.second, stage_alias, foreign_order.empty() ? stage_alias : aliases[1], !foreign_order.empty());
             if (preview)
                 out.preview[ordinal][10] = Value("valid");
         } catch (const ConstraintException &error) {
@@ -2234,11 +2304,20 @@ LogicalMergeResult LogicalMerge(ClientContext &context, differential::Control &c
                 throw;
             out.preview[ordinal][10] = Value("constraint_violation");
             out.preview[ordinal][11] = Value(error.what());
+            if (!foreign_order.empty()) {
+                // A child may not be independently valid after its parent's
+                // insertion failed. Do not report cascading false diagnostics.
+                for (auto &row : out.preview)
+                    if (row[10].IsNull() || row[10].GetValue<string>() == "not_checked")
+                        row[10] = Value("blocked_by_constraint");
+                out.application_ms = Millis(started);
+                return out; // Session owns and discards the private candidate.
+            }
         }
         s.Query("DROP TABLE IF EXISTS merge_final");
         s.Query("DROP TABLE merge_result");
-        ordinal++;
-        execution.Update([&](Progress &p) { p.completed = ordinal; });
+        ++completed;
+        execution.Update([&](Progress &p) { p.completed = completed; });
     }
     if (!result_views.empty()) {
         s.Query("USE " + Q(stage_alias));

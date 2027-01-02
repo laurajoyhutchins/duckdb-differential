@@ -145,7 +145,7 @@ def main():
 
         for label,sql,error in [
             ('keyless','CREATE TABLE t.new_rows(v INT);','declared primary key'),
-            ('type','CREATE TABLE t.new_rows(id INT PRIMARY KEY,v BIT);','type BIT'),
+            ('type','CREATE TABLE t.new_rows(id INT PRIMARY KEY,v JSON);','type JSON'),
             ('fk','CREATE TABLE t.new_rows(id INT PRIMARY KEY,xid INT REFERENCES x(id));','supported CHECK'),
             ('view','CREATE TABLE t.new_rows(id INT PRIMARY KEY); USE t; CREATE VIEW v AS SELECT * FROM new_rows; USE memory;','view definitions/output'),
             ('drop','DROP TABLE t.x;','table additions/deletions'),

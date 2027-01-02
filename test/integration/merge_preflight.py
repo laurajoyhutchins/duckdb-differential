@@ -133,7 +133,7 @@ def main():
             ok('final UNIQUE violation is separate from data conflict; constrained 3000-row permutation validates')
 
             for ddl, object_type, object_name in [('CREATE TABLE d.x(id INT);','table','main.x'),
-                                                   ('CREATE TABLE d.x(id INT PRIMARY KEY,a BIT[]);','column','main.x.a'),
+                                                   ('CREATE TABLE d.x(id INT PRIMARY KEY,a JSON[]);','column','main.x.a'),
                                                    ('CREATE SEQUENCE d.seq;','sequence','main.seq')]:
                 bad = f.setup(ddl)
                 assert f.q(f"SELECT count(*) FROM {preflight(bad)} WHERE NOT ready AND validation_state='unsupported' AND len(issues)=3 "
@@ -144,7 +144,7 @@ def main():
             assert f.q(f"SELECT count(*) FROM {preflight(schema,extra=",schema_mode=>'additive'")} WHERE NOT ready AND schema_conflicts=1 AND validation_state='schema_conflicts' AND issues[1].code='merge_schema_conflict'") == 1
             ok('unsupported objects carry input and object identity; schema conflicts remain distinct from unsupported catalogs')
 
-            long_type = f.setup('CREATE TABLE d.x(id INT PRIMARY KEY,a STRUCT("'+'東京'*1000+'" BIT));')
+            long_type = f.setup('CREATE TABLE d.x(id INT PRIMARY KEY,a STRUCT("'+'東京'*1000+'" JSON));')
             assert f.q(f"SELECT count(*) FROM {preflight(long_type)} WHERE NOT ready AND issues_truncated "
                        "AND octet_length(encode(issues[1].message))<=4096 AND length(issues[1].message)>1000") == 1
             ok('oversized Unicode diagnostics are clipped at a UTF-8 boundary with an explicit truncation flag')

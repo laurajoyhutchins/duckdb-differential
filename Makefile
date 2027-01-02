@@ -97,3 +97,10 @@ test_vcs_contract_headers:
 
 test_vcs_contract:
 	python3 -m unittest discover -s test/vcs_contract -v
+
+# Portable commit codec and graph qualification, independent of DuckDB/AWS.
+.PHONY: test_vcs_history
+test_vcs_history:
+	mkdir -p build
+	$(CXX) -std=c++17 -Wall -Wextra -Werror -Isrc/include test/unit/vcs_history_test.cpp src/metadata/vcs_history.cpp -lcrypto -o build/vcs_history_test
+	build/vcs_history_test

@@ -275,7 +275,7 @@ when the logical engine starts; authority transactions serialize graph resolutio
   tables are rejected, including empty ones. Native key/index type restrictions still apply
   (for example, DuckDB rejects INTERVAL index keys). No table is silently skipped.
 * BOOLEAN, TINYINT/SMALLINT/INTEGER/BIGINT/HUGEINT and their unsigned variants through
-  UHUGEINT, FLOAT, DOUBLE, UUID, BLOB, VARCHAR with the default binary collation, DECIMAL up
+  UHUGEINT, BIGNUM, FLOAT, DOUBLE, UUID, BLOB, BIT, VARCHAR with the default binary collation, DECIMAL up
   to precision 38, DATE, TIME, TIME_NS, TIME WITH TIME ZONE and INTERVAL. All timestamp
   types implemented by the pinned DuckDB v2.0.1 are supported: TIMESTAMP_S, TIMESTAMP_MS,
   TIMESTAMP, TIMESTAMP_NS, TIMESTAMPTZ and TIMESTAMPTZ_NS, including native infinities.
@@ -283,7 +283,7 @@ when the logical engine starts; authority transactions serialize graph resolutio
 * Non-key STRUCT, TUPLE, LIST, ARRAY, MAP and UNION columns may recursively contain these
   supported types. Each complete column value is one merge cell; no nested field, element,
   map-entry or union-member merging occurs. A type is bounded to 32 nested levels and
-  1,024 type nodes per column. Nested primary keys, dynamic VARIANT, JSON, BIT, BIGNUM,
+  1,024 type nodes per column. Nested primary keys, dynamic VARIANT, JSON,
   GEOMETRY, enum/custom/aliased types and non-default collations remain rejected, including
   unsupported leaves inside otherwise supported containers. Nullable non-key columns are supported.
 * Native PRIMARY KEY, UNIQUE, NOT NULL and supported CHECK constraints are preserved and
@@ -305,9 +305,16 @@ when the logical engine starts; authority transactions serialize graph resolutio
   table/view references, joins, filters, projections and `count`, `sum`, `min`, `max`, `avg`
   aggregates are supported. Catalog-qualified/external references, table functions, CTEs,
   subqueries, windows and set operations are excluded. Views may reference other local views.
-* Generated columns, foreign keys, triggers, sequences, macros, custom types, extra schemas,
+* Experimental strict-mode foreign keys: unchanged acyclic references between native tables in
+  the main schema are rebuilt in dependency order in the private candidate. Children are
+  dropped before parents, then parents are recreated and populated before children using the
+  pinned immutable ours input. Native constraints validate the final combined state; an orphan
+  is a constraint violation, never a published revision. Preview stops validation after the
+  first such violation and marks remaining results as blocked by a constraint. This path
+  rebuilds the entire table graph, subject to existing merge budgets. Self-references, cycles,
+  and foreign keys in additive/catalog schema modes remain unsupported.
+* Generated columns, triggers, sequences, macros, custom types, extra schemas,
   explicit column compression, and table/schema/column/object comments or tags remain rejected.
-  Foreign keys would need dependency-aware multi-table validation and application.
 * Catalog bounds: 1,024 tables, 1,024 views/indexes combined, 4,096 table columns, 256 columns
   per table, 1,024 UTF-8 bytes per object/column identifier, and 16 MiB of catalog definitions.
 
@@ -950,6 +957,7 @@ The additional native payload fields are:
 | `timestamp_s_value`, `timestamp_ms_value`, `timestamp_ns_value` | TIMESTAMP_S, TIMESTAMP_MS, TIMESTAMP_NS respectively |
 | `timestamp_tz_value`, `timestamp_tz_ns_value` | TIMESTAMPTZ, TIMESTAMPTZ_NS respectively |
 | `interval_value` | INTERVAL |
+| `bit_value`, `bignum_value` | BIT, BIGNUM respectively |
 
 Only the field appropriate to the declared scalar type is populated. Decimal unscaled values are
 integers, never strings or floating point. Missing rows have an empty value list and a false

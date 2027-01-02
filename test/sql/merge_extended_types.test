@@ -1,0 +1,81 @@
+# name: test/sql/merge_extended_types.test
+# description: native BIT and BIGNUM values in relational merges and typed diagnostics
+# group: [differential]
+require differential
+
+statement ok
+SET differential_repository='__TEST_DIR__/merge_extended_types'
+
+statement ok
+ATTACH 'differential:extended_types' AS d
+
+statement ok
+CREATE TABLE d.x(id INTEGER PRIMARY KEY, bits BIT, n BIGNUM)
+
+statement ok
+INSERT INTO d.x VALUES (1, '0001'::BIT, '100000000000000000000000000000000000000000'::BIGNUM)
+
+statement ok
+CALL differential_create_snapshot('d')
+
+statement ok
+CALL differential_create_branch('d','o',snapshot=>1)
+
+statement ok
+CALL differential_create_branch('d','t',snapshot=>1)
+
+statement ok
+ATTACH 'differential:extended_types' AS o (BRANCH 'o')
+
+statement ok
+UPDATE o.x SET bits='0010'::BIT
+
+statement ok
+CALL differential_create_snapshot('o')
+
+statement ok
+ATTACH 'differential:extended_types' AS t (BRANCH 't')
+
+statement ok
+UPDATE t.x SET n='-200000000000000000000000000000000000000000'::BIGNUM
+
+statement ok
+CALL differential_create_snapshot('t')
+
+query I
+SELECT snapshot_id FROM differential_merge_snapshots('d',1,2,3,'merged')
+----
+4
+
+statement ok
+ATTACH 'differential:extended_types' AS m (BRANCH 'merged')
+
+query II
+SELECT bits='0010'::BIT,n='-200000000000000000000000000000000000000000'::BIGNUM FROM m.x
+----
+true	true
+
+statement ok
+UPDATE t.x SET bits='0000'::BIT
+
+statement ok
+CALL differential_create_snapshot('t')
+
+query III
+SELECT conflicts, conflict_details[1].ours_values[2].bit_value='0010'::BIT,
+       conflict_details[1].theirs_values[2].bit_value='0000'::BIT
+FROM differential_merge_snapshots_preview('d',1,2,5)
+----
+1	true	true
+
+statement ok
+DETACH m
+
+statement ok
+DETACH t
+
+statement ok
+DETACH o
+
+statement ok
+DETACH d

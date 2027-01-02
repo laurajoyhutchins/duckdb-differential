@@ -6,11 +6,13 @@ revisions: M3 `88133f09588`, M4 sibling `45c6a65032e`, M5
 `d5385a71017`, native boundary `a4e562b0100`. Differential baseline
 `add8cf3f42e7185965653c9ba354e9db36bc9c29`.
 
-**Not implemented:** the 37 proposed functions are not registered; the
+**Runtime services not implemented:** the 37 proposed functions are not registered; the
 runtime suite is intentionally RED until implementation. No storage engine,
-DuckDB source patch, existing Differential SQL alias, daemon, wire format,
-or migration of on-disk format is introduced. This is a migration of
-already-developed contracts/tests, not a claim of runtime feature parity.
+DuckDB source patch, existing Differential SQL alias, daemon, or migration of
+on-disk format is introduced. A native portable commit envelope and
+bounded history verification implementation are available as foundational
+primitives; see [history codec](contract/HISTORY.md). These do not
+yet bind native checkpoints or logical manifests, move refs, or transfer data.
 
 ## Run
 

@@ -231,7 +231,7 @@ def main():
             assert f.q(f"SELECT count(*) FROM differential_branches('{n}')")==3
             ok('nested node and BLOB byte budgets precede C++ retrieval and frozen resolution capture; pages never skip oversized rows')
 
-            for typ,error in [('BIT[]','merge_unsupported'),('STRUCT(v JSON)','merge_unsupported'),
+            for typ,error in [('JSON[]','merge_unsupported'),('STRUCT(v JSON)','merge_unsupported'),
                               ('VARIANT','merge_unsupported'),('INT'+'[]'*34,'merge_limit')]:
                 n=f.setup(f'CREATE TABLE d.x(id INT PRIMARY KEY,v {typ});')
                 f.error('SELECT * FROM '+f.preview(n),error)

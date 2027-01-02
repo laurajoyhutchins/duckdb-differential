@@ -210,7 +210,7 @@ def main():
             ('drop','ALTER TABLE t.x DROP COLUMN b;','column deletion'),
             ('rename','ALTER TABLE t.x RENAME COLUMN b TO renamed;','base column'),
             ('type','ALTER TABLE t.x ALTER COLUMN b TYPE BIGINT USING 0;','base column'),
-            ('bit','ALTER TABLE t.x ADD COLUMN note BIT;','type BIT'),
+            ('json','ALTER TABLE t.x ADD COLUMN note JSON;','type JSON'),
             ('not-null',"DROP TABLE t.x; CREATE TABLE t.x(id INT PRIMARY KEY,a INT DEFAULT 0 CHECK(a>=0),b VARCHAR,note INT NOT NULL);",'nullable non-key'),
             ('unique',"DROP TABLE t.x; CREATE TABLE t.x(id INT PRIMARY KEY,a INT DEFAULT 0 CHECK(a>=0),b VARCHAR,note INT UNIQUE);",'nullable non-key'),
         ]

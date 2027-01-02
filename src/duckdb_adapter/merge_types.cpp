@@ -27,7 +27,8 @@ child_list_t<LogicalType> ScalarFields() {
             {"time_tz_value", LogicalType::TIME_TZ}, {"timestamp_s_value", LogicalType::TIMESTAMP_S},
             {"timestamp_ms_value", LogicalType::TIMESTAMP_MS}, {"timestamp_ns_value", LogicalType::TIMESTAMP_NS},
             {"timestamp_tz_value", LogicalType::TIMESTAMP_TZ},
-            {"timestamp_tz_ns_value", LogicalType::TIMESTAMP_TZ_NS}, {"interval_value", LogicalType::INTERVAL}};
+            {"timestamp_tz_ns_value", LogicalType::TIMESTAMP_TZ_NS}, {"interval_value", LogicalType::INTERVAL},
+            {"bit_value", LogicalType::BIT}, {"bignum_value", LogicalType::BIGNUM}};
 }
 const LogicalType &ScalarType() {
     static const auto type = LogicalType::STRUCT(ScalarFields());
@@ -53,7 +54,7 @@ void CheckType(const LogicalType &type, idx_t depth, idx_t &nodes) {
     case LogicalTypeId::TIME: case LogicalTypeId::TIME_NS: case LogicalTypeId::TIME_TZ:
     case LogicalTypeId::TIMESTAMP_SEC: case LogicalTypeId::TIMESTAMP_MS: case LogicalTypeId::TIMESTAMP:
     case LogicalTypeId::TIMESTAMP_NS: case LogicalTypeId::TIMESTAMP_TZ: case LogicalTypeId::TIMESTAMP_TZ_NS:
-    case LogicalTypeId::INTERVAL:
+    case LogicalTypeId::INTERVAL: case LogicalTypeId::BIT: case LogicalTypeId::BIGNUM:
         return;
     case LogicalTypeId::VARCHAR:
         if (!StringType::GetCollation(type).empty()) UnsupportedType("non-default collation");
@@ -112,6 +113,8 @@ vector<Value> ScalarValues(const string &name, const LogicalType &type, const Va
         case LogicalTypeId::TIMESTAMP_TZ: field = 22; break;
         case LogicalTypeId::TIMESTAMP_TZ_NS: field = 23; break;
         case LogicalTypeId::INTERVAL: field = 24; break;
+        case LogicalTypeId::BIT: field = 25; break;
+        case LogicalTypeId::BIGNUM: field = 26; break;
         default: fields[4] = value.DefaultCastAs(LogicalType::HUGEINT); return fields;
         }
         fields[field] = value;
@@ -151,6 +154,9 @@ string PayloadBytes(const LogicalType &type, const string &e, idx_t depth) {
     switch (type.id()) {
     case LogicalTypeId::VARCHAR: return "coalesce(strlen(" + e + "),0)";
     case LogicalTypeId::BLOB: return "coalesce(octet_length(" + e + "),0)";
+    // Bound variable-sized native values conservatively by their full printable length.
+    case LogicalTypeId::BIT: case LogicalTypeId::BIGNUM:
+        return "coalesce(strlen(CAST(" + e + " AS VARCHAR)),0)";
     case LogicalTypeId::STRUCT: case LogicalTypeId::TUPLE:
         for (idx_t i = 0; i < StructType::GetChildCount(type); i++) {
             auto name = StructType::GetChildName(type, i).GetIdentifierName();
@@ -202,7 +208,7 @@ void CheckMergeType(const LogicalType &type) {
 LogicalType MergeCellType() {
     static const auto type = [] {
         auto fields = ScalarFields();
-        fields.emplace_back("nested_value", LogicalType::LIST(NodeType()));
+        fields.insert(fields.end() - 2, {"nested_value", LogicalType::LIST(NodeType())});
         return LogicalType::STRUCT(std::move(fields));
     }();
     return type;
@@ -211,7 +217,7 @@ Value MergeCell(const string &name, const LogicalType &type, const Value &value)
     auto fields = ScalarValues(name, type, value);
     vector<Value> nodes;
     if (MergeNestedType(type)) AppendNode(nodes, 0, 0, name, value);
-    fields.push_back(Value::LIST(NodeType(), std::move(nodes)));
+    fields.insert(fields.end() - 2, Value::LIST(NodeType(), std::move(nodes)));
     return Value::STRUCT(MergeCellType(), std::move(fields));
 }
 string MergeValueBytesSQL(const LogicalType &type, const string &expression) {
